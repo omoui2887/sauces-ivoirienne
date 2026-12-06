@@ -1,0 +1,6 @@
+# robots.txt — Sauces CI (coach des sauces ivoiriennes)
+# Application statique : tout le contenu public est indexable.
+User-agent: *
+Allow: /
+
+Sitemap: https://omoui2887.github.io/sauces-ivoirienne/sitemap.xml

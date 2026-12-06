@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sitemap de l'application Sauces CI — remplacez le domaine si vous la déployez ailleurs -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://omoui2887.github.io/sauces-ivoirienne/</loc><changefreq>always</changefreq></url>
+  <url><loc>https://omoui2887.github.io/sauces-ivoirienne/#/choisir</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://omoui2887.github.io/sauces-ivoirienne/#/bases</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://omoui2887.github.io/sauces-ivoirienne/#/glossaire</loc><changefreq>monthly</changefreq></url>
+  <url><loc>https://omoui2887.github.io/sauces-ivoirienne/#/progres</loc><changefreq>never</changefreq></url>
+  <url><loc>https://omoui2887.github.io/sauces-ivoirienne/#/confidentialite</loc><changefreq>yearly</changefreq></url>
+  <url><loc>https://omoui2887.github.io/sauces-ivoirienne/#/cgu</loc><changefreq>yearly</changefreq></url>
+</urlset>
