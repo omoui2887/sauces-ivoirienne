@@ -25,6 +25,11 @@
 <link rel="canonical" href="https://omoui2887.github.io/sauces-ivoirienne/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' rx='22' height='100' fill='%23241A0C'%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle'%3E%F0%9F%8D%B2%3C%3C/text%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sauces CI">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,600&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -1264,6 +1269,32 @@ body.in-session { background: var(--bg2); }
   .consent-banner.show { transform: translateY(0); }
 }
 
+/* Invite d'installation PWA (discrète, refermable — rappel après 7 jours) */
+.install-banner {
+  position: fixed; left: 50%; bottom: 18px; z-index: 60;
+  transform: translateX(-50%) translateY(calc(100% + 30px));
+  width: min(540px, calc(100vw - 24px));
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow); padding: 14px 16px;
+  transition: transform .5s cubic-bezier(.2, .9, .3, 1.15);
+}
+.install-banner.show { transform: translateX(-50%) translateY(0); }
+.install-banner .ib-ico { font-size: 1.7rem; line-height: 1; }
+.install-banner .ib-txt { flex: 1 1 220px; min-width: 0; }
+.install-banner .ib-txt b { display: block; color: var(--ink); font-size: .97rem; }
+.install-banner .ib-txt span { display: block; color: var(--ink2); font-size: .83rem; line-height: 1.45; margin-top: 2px; }
+.install-banner .ib-actions { display: flex; gap: 8px; align-items: center; }
+.install-banner .ib-close {
+  background: none; border: none; color: var(--ink3); font-size: 1.05rem;
+  padding: 6px; cursor: pointer; border-radius: 8px;
+}
+.install-banner .ib-close:hover { color: var(--ink); }
+@media (max-width: 640px) {
+  .install-banner { left: 12px; right: 12px; width: auto; transform: translateY(calc(100% + 30px)); }
+  .install-banner.show { transform: translateY(0); }
+}
+
 /* ==========================================================================
    ESPACE ADMINISTRATEUR + PHOTOS DES SAUCES
    ========================================================================== */
@@ -1304,6 +1335,29 @@ body.in-session { background: var(--bg2); }
 .ar-info > span { font-size: .82rem; color: var(--ink3); }
 .ar-status.ok { color: var(--green); font-weight: 600; }
 .ar-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+
+/* Éditeur de fiche (description + temps de cuisson) sous chaque sauce */
+.admin-item { display: flex; flex-direction: column; }
+.ar-edit-flag { display: block; font-size: .78rem; color: var(--gold); font-weight: 600; }
+.ar-fiche {
+  margin-top: -4px; padding: 6px 16px 16px;
+  background: var(--bg2); border: 1px solid var(--line); border-top: none;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.ar-fiche[hidden] { display: none; }
+.ff-label { display: block; font-size: .8rem; font-weight: 600; color: var(--ink2); margin: 10px 0 4px; }
+.ff-desc, .ff-cuisson {
+  width: 100%; padding: 10px 12px;
+  border: 1.5px solid var(--line2); border-radius: var(--radius);
+  background: var(--card); color: var(--ink); font: inherit;
+  font-size: .93rem; line-height: 1.55; resize: vertical;
+}
+.ff-cuisson { max-width: 380px; resize: none; }
+.ff-desc:focus, .ff-cuisson:focus {
+  outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(217, 164, 65, .15);
+}
+.ff-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.ff-note { flex: 1 1 100%; font-size: .78rem; color: var(--ink3); }
 
 /* Écran de connexion admin */
 .admin-login {
@@ -1648,6 +1702,52 @@ async function loadServerPhotos() {
     if (!res.ok) return;
     (await res.json()).forEach(r => { SERVER_PHOTOS[r.num] = r.photo_url; });
   } catch (e) { /* hors ligne : l'emoji ou la photo locale prend le relais */ }
+}
+
+/* ---------- Fiche éditable par l'administrateur (description, cuisson) ----------
+   Surcharges stockées dans la table sauces (NULL = texte d'origine du guide).
+   Lecture anonyme au démarrage (RLS) ; copie locale gardée pour le hors ligne
+   (PWA) ; écriture réservée à l'administrateur via l'espace #/admin. */
+const SAUCE_INFO = {}; // num -> { description, cuisson } (surcharges serveur)
+const SAUCE_INFO_CACHE = "saucesCI.sauceInfo.v1";
+
+(function initSauceInfoCache() {
+  try {
+    const raw = localStorage.getItem(SAUCE_INFO_CACHE);
+    if (raw) Object.assign(SAUCE_INFO, JSON.parse(raw) || {});
+  } catch (e) { /* non bloquant */ }
+})();
+
+async function loadSauceInfo() {
+  try {
+    const res = await fetch(SUPA.url + "/rest/v1/sauces?select=num,description,cuisson", {
+      headers: { "apikey": SUPA.anon },
+    });
+    if (!res.ok) return;
+    (await res.json()).forEach(r => {
+      if (r.description != null || r.cuisson != null) SAUCE_INFO[r.num] = { description: r.description, cuisson: r.cuisson };
+    });
+    try { localStorage.setItem(SAUCE_INFO_CACHE, JSON.stringify(SAUCE_INFO)); } catch (e) { /* non bloquant */ }
+  } catch (e) { /* hors ligne : la copie locale fait foi */ }
+}
+
+/* Texte affiché = surcharge administrateur, sinon texte d'origine du guide */
+function sauceDesc(r) { const o = SAUCE_INFO[r.num]; return (o && o.description != null) ? o.description : r.description; }
+function sauceCuisson(r) { const o = SAUCE_INFO[r.num]; return (o && o.cuisson != null) ? o.cuisson : r.cuisson; }
+
+/* Enregistrement (ou remise à NULL) d'une fiche — table sauces, RLS admin */
+async function supaSaveSauceInfo(num, payload) {
+  const tok = await supaEnsureToken();
+  const res = await fetch(SUPA.url + "/rest/v1/sauces?num=eq." + num, {
+    method: "PATCH",
+    headers: { "apikey": SUPA.anon, "Authorization": "Bearer " + tok, "Content-Type": "application/json", "Prefer": "return=representation" },
+    body: JSON.stringify(Object.assign({ updated_at: new Date().toISOString() }, payload)),
+  });
+  if (!res.ok) throw new Error(await supaErrMsg(res, "Enregistrement de la fiche impossible"));
+  const row = (await res.json())[0] || {};
+  if (row.description != null || row.cuisson != null) SAUCE_INFO[num] = { description: row.description, cuisson: row.cuisson };
+  else delete SAUCE_INFO[num];
+  try { localStorage.setItem(SAUCE_INFO_CACHE, JSON.stringify(SAUCE_INFO)); } catch (e) { /* non bloquant */ }
 }
 
 /* ---------- Mesure d'audience anonyme (opt-in, sans cookie) ----------
@@ -2021,10 +2121,10 @@ function printRecipe(r) {
   <div style="font-family:Georgia,serif;color:#111">
     <p style="font-size:.8rem;letter-spacing:.2em;text-transform:uppercase;color:#8a6d1d">Sauces CI — Coach de cuisine · Recette N°${String(r.num).padStart(2, "0")} · ${esc(r.region)}</p>
     <h1 style="font-size:2rem;margin:6px 0 10px">${esc(r.name)}</h1>
-    <p style="max-width:70ch">${esc(r.description)}</p>
+    <p style="max-width:70ch">${esc(sauceDesc(r))}</p>
     <table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:.92rem">
       <tr><td style="border:1px solid #ccc;padding:8px;width:25%"><b>Préparation</b><br>${esc(r.preparation)}</td>
-      <td style="border:1px solid #ccc;padding:8px;width:25%"><b>Cuisson</b><br>${esc(r.cuisson)}</td>
+      <td style="border:1px solid #ccc;padding:8px;width:25%"><b>Cuisson</b><br>${esc(sauceCuisson(r))}</td>
       <td style="border:1px solid #ccc;padding:8px;width:25%"><b>Temps total</b><br>${esc(r.tempsTotal)}</td>
       <td style="border:1px solid #ccc;padding:8px;width:25%"><b>Servir avec</b><br>${esc(r.accompagnements)}</td></tr>
     </table>
@@ -2300,6 +2400,79 @@ function eraseAllData() {
   route();
 }
 
+/* ---------- PWA : service worker + invite d'installation ---------- */
+let deferredInstall = null;
+const INSTALL_DISMISS_KEY = "saucesCI.installDismissed.v1";
+
+function isStandalone() {
+  return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+}
+function registerSW() {
+  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* non bloquant */ });
+  });
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    showInstallBanner();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstall = null;
+    hideInstallBanner();
+    toast("Application installée — retrouvez Sauces CI sur votre écran d'accueil 🎉");
+  });
+  /* iOS : pas d'événement beforeinstallprompt — on invite via le partage. */
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isIOS && !isStandalone()) setTimeout(() => showInstallBanner(), 2500);
+}
+function installDismissedRecently() {
+  try {
+    const t = Number(localStorage.getItem(INSTALL_DISMISS_KEY) || 0);
+    return t > 0 && Date.now() - t < 7 * 86400000; /* rappel après 7 jours */
+  } catch (e) { return false; }
+}
+function showInstallBanner() {
+  if (isStandalone() || installDismissedRecently() || $("#installBanner")) return;
+  const el = document.createElement("div");
+  el.id = "installBanner";
+  el.className = "install-banner";
+  el.setAttribute("role", "region");
+  el.setAttribute("aria-label", "Invite d'installation de l'application");
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  el.innerHTML = `
+    <span class="ib-ico" aria-hidden="true">📲</span>
+    <div class="ib-txt"><b>Installer Sauces CI</b>
+      <span>${isIOS
+        ? "Sur iPhone et iPad : bouton <b>Partager</b>, puis <b>« Sur l'écran d'accueil »</b>."
+        : "Gardez le guide à portée de main : plein écran, icône dédiée, et tout fonctionne même hors ligne."}</span>
+    </div>
+    <div class="ib-actions">
+      ${deferredInstall ? `<button class="btn btn-primary btn-sm" id="ibGo" type="button">Installer</button>` : ""}
+      <button class="ib-close" id="ibClose" type="button" aria-label="Fermer l'invite d'installation">✕</button>
+    </div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("show"));
+  const go = $("#ibGo", el);
+  if (go) go.addEventListener("click", () => {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(() => { deferredInstall = null; hideInstallBanner(); });
+  });
+  $("#ibClose", el).addEventListener("click", () => {
+    try { localStorage.setItem(INSTALL_DISMISS_KEY, String(Date.now())); } catch (e) { /* non bloquant */ }
+    hideInstallBanner();
+  });
+}
+function hideInstallBanner() {
+  const el = $("#installBanner");
+  if (!el) return;
+  el.classList.remove("show");
+  setTimeout(() => el.remove(), 500);
+}
+
 /* ---------- Boot ---------- */
 document.addEventListener("DOMContentLoaded", () => {
   applyTheme();
@@ -2321,6 +2494,15 @@ document.addEventListener("DOMContentLoaded", () => {
       if (rt !== "cuisiner" && rt !== "bravo" && rt !== "admin") route();
     }
   });
+  /* Fiches éditées par l'administrateur : même rafraîchissement discret. */
+  loadSauceInfo().then(() => {
+    if (Object.keys(SAUCE_INFO).length > 0) {
+      const rt = currentRoute().name;
+      if (rt !== "cuisiner" && rt !== "bravo" && rt !== "admin") route();
+    }
+  });
+  /* PWA : service worker + invite d'installation (Android, bureau, iOS). */
+  registerSW();
 });
 
 
@@ -2619,7 +2801,7 @@ function renderChoisir(app, arg) {
     if (!timeOk(r)) return false;
     if (uiF.q) {
       const q = uiF.q.toLowerCase();
-      const hay = [r.name, r.region, r.description, r.accompagnements, ...r.ingredients.map(i => i.name + " " + i.quantity)].join(" ").toLowerCase();
+      const hay = [r.name, r.region, sauceDesc(r), r.accompagnements, ...r.ingredients.map(i => i.name + " " + i.quantity)].join(" ").toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -2661,7 +2843,7 @@ function renderPreparer(app, arg) {
         <span class="fam">${esc(fam.tag)} · ${esc(fam.title)}</span>
         <h1>${esc(r.name)}</h1>
         <p class="region">${esc(r.region)}</p>
-        <p class="desc">${esc(r.description)}</p>
+        <p class="desc">${esc(sauceDesc(r))}</p>
         <div class="rh-actions">
           <button class="btn btn-gold btn-sm fav-btn ${isFav(num) ? "on" : ""}" data-num="${num}" type="button" aria-pressed="${isFav(num)}">${I.heart} ${isFav(num) ? "En favoris" : "Ajouter aux favoris"}</button>
           <a class="btn btn-ghost btn-sm" href="#/fiche/${num}">${I.file} Fiche complète</a>
@@ -2671,7 +2853,7 @@ function renderPreparer(app, arg) {
 
     <section class="essentiel" aria-label="Les temps de cette sauce">
       <div class="ess-card"><div class="t">🔪 Préparation</div><div class="v">${esc(r.preparation)}</div></div>
-      <div class="ess-card"><div class="t">🍳 Cuisson</div><div class="v">${esc(r.cuisson)}</div></div>
+      <div class="ess-card"><div class="t">🍳 Cuisson</div><div class="v">${esc(sauceCuisson(r))}</div></div>
       <div class="ess-card"><div class="t">⏳ Temps total</div><div class="v">${esc(r.tempsTotal)}</div></div>
       <div class="ess-card"><div class="t">🍚 Servir avec</div><div class="v">${esc(r.accompagnements)}</div></div>
     </section>
@@ -3050,7 +3232,7 @@ function renderFiche(app, arg) {
         <span class="fam">${esc(fam.tag)} · ${esc(fam.title)}</span>
         <h1>${esc(r.name)}</h1>
         <p class="region">${esc(r.region)}</p>
-        <p class="desc">${esc(r.description)}</p>
+        <p class="desc">${esc(sauceDesc(r))}</p>
         <div class="rh-actions no-print">
           <a class="btn btn-cook btn-sm" href="#/preparer/${num}">▶ Préparer cette sauce</a>
           <button class="btn btn-gold btn-sm fav-btn ${isFav(num) ? "on" : ""}" data-num="${num}" type="button" aria-pressed="${isFav(num)}">${I.heart} ${isFav(num) ? "En favoris" : "Ajouter aux favoris"}</button>
@@ -3061,7 +3243,7 @@ function renderFiche(app, arg) {
 
     <section class="essentiel">
       <div class="ess-card"><div class="t">🔪 Préparation</div><div class="v">${esc(r.preparation)}</div></div>
-      <div class="ess-card"><div class="t">🍳 Cuisson</div><div class="v">${esc(r.cuisson)}</div></div>
+      <div class="ess-card"><div class="t">🍳 Cuisson</div><div class="v">${esc(sauceCuisson(r))}</div></div>
       <div class="ess-card"><div class="t">⏳ Temps total</div><div class="v">${esc(r.tempsTotal)}</div></div>
       <div class="ess-card"><div class="t">🍚 Servir avec</div><div class="v">${esc(r.accompagnements)}</div></div>
     </section>
@@ -3442,20 +3624,41 @@ function renderAdmin(app) {
   if (!isAdmin()) { renderAdminLogin(app); return; }
 
   const nb = Object.keys(SERVER_PHOTOS).length;
+  const nbFiches = Object.keys(SAUCE_INFO).length;
   const rows = RECIPES.map(r => {
     const has = !!SERVER_PHOTOS[r.num];
+    const info = SAUCE_INFO[r.num] || {};
+    const edited = info.description != null || info.cuisson != null;
     return `
-    <div class="admin-row" data-num="${r.num}">
-      <div class="ar-thumb">${photoOrEmoji(r.num, "admin-thumb")}</div>
-      <div class="ar-info">
-        <b>N°${String(r.num).padStart(2, "0")} · ${esc(r.name)}</b>
-        <span>${esc(r.region)} · <span class="ar-status ${has ? "ok" : ""}">${has ? "photo publiée" : "aucune photo (emoji du guide)"}</span></span>
+    <div class="admin-item">
+      <div class="admin-row" data-num="${r.num}">
+        <div class="ar-thumb">${photoOrEmoji(r.num, "admin-thumb")}</div>
+        <div class="ar-info">
+          <b>N°${String(r.num).padStart(2, "0")} · ${esc(r.name)}</b>
+          <span>${esc(r.region)} · <span class="ar-status ${has ? "ok" : ""}">${has ? "photo publiée" : "aucune photo (emoji du guide)"}</span></span>
+          ${edited ? `<span class="ar-edit-flag">✏️ fiche personnalisée</span>` : ""}
+        </div>
+        <div class="ar-actions">
+          <button class="btn btn-line btn-sm ar-fiche-btn" type="button" aria-expanded="false" aria-controls="fiche-${r.num}">✏️ Fiche</button>
+          <button class="btn btn-line btn-sm ar-add" type="button">${has ? "🔁 Remplacer" : "＋ Ajouter une photo"}</button>
+          ${has ? `<button class="btn btn-danger btn-sm ar-del" type="button">🗑 Supprimer</button>` : ""}
+          <a class="btn btn-ghost btn-sm" href="#/preparer/${r.num}">Voir</a>
+          <input type="file" accept="image/*" class="vh ar-file" aria-label="Choisir une photo pour la sauce ${esc(r.name)}">
+        </div>
       </div>
-      <div class="ar-actions">
-        <button class="btn btn-line btn-sm ar-add" type="button">${has ? "🔁 Remplacer" : "＋ Ajouter une photo"}</button>
-        ${has ? `<button class="btn btn-danger btn-sm ar-del" type="button">🗑 Supprimer</button>` : ""}
-        <a class="btn btn-ghost btn-sm" href="#/preparer/${r.num}">Voir</a>
-        <input type="file" accept="image/*" class="vh ar-file" aria-label="Choisir une photo pour la sauce ${esc(r.name)}">
+      <div class="ar-fiche" id="fiche-${r.num}" data-num="${r.num}" hidden>
+        <form class="ar-fiche-form" novalidate>
+          <label class="ff-label" for="fd-${r.num}">Texte de présentation (description de la fiche)</label>
+          <textarea id="fd-${r.num}" class="ff-desc" rows="4" maxlength="1200">${esc(info.description != null ? info.description : r.description)}</textarea>
+          <label class="ff-label" for="fc-${r.num}">Temps de cuisson (affiché sur la fiche)</label>
+          <input id="fc-${r.num}" class="ff-cuisson" type="text" maxlength="200" value="${esc(info.cuisson != null ? info.cuisson : r.cuisson)}">
+          <div class="ff-actions">
+            <button class="btn btn-primary btn-sm" type="submit">💾 Enregistrer la fiche</button>
+            ${edited ? `<button class="btn btn-ghost btn-sm ff-reset" type="button">↩ Retrouver les textes d'origine</button>` : ""}
+            <span class="ff-note">La fiche actualisée est visible immédiatement par tous les visiteurs du guide.</span>
+          </div>
+          <p class="err-msg" role="alert"></p>
+        </form>
       </div>
     </div>`;
   }).join("");
@@ -3465,11 +3668,11 @@ function renderAdmin(app) {
     <header class="page-hero">
       <p class="eyebrow">Gestion du contenu</p>
       <h1>Espace administrateur</h1>
-      <p class="sub">Ajoutez, remplacez ou supprimez la photo de chaque sauce : elle est compressée puis publiée sur le serveur — visible par tous les visiteurs du guide.</p>
+      <p class="sub">Gérez la photo de chaque sauce et retouchez sa fiche — description et temps de cuisson : tout est publié sur le serveur et visible immédiatement par tous les visiteurs du guide.</p>
     </header>
 
     <div class="admin-head">
-      <span class="admin-stats">Connecté : <b>${esc(ADMIN_SESSION.email)}</b> · <b>${nb}</b>/33 photos publiées</span>
+      <span class="admin-stats">Connecté : <b>${esc(ADMIN_SESSION.email)}</b> · <b>${nb}</b>/33 photos · <b>${nbFiches}</b> fiche${nbFiches > 1 ? "s" : ""} personnalisé${nbFiches > 1 ? "es" : ""}</span>
       <span class="admin-stats" id="adminAud">Audience : …</span>
       <div class="admin-head-actions">
         <a class="btn btn-line btn-sm" href="#/">← Retour au site</a>
@@ -3575,6 +3778,49 @@ function renderAdmin(app) {
       }
     });
   });
+
+  /* Éditeur de fiche : description + temps de cuisson (table sauces, RLS admin) */
+  $$(".admin-item", app).forEach(item => {
+    const rowEl = $(".admin-row", item);
+    const num = Number(rowEl.dataset.num);
+    const fiche = $(".ar-fiche", item);
+    const fBtn = $(".ar-fiche-btn", rowEl);
+    const form = $("form", fiche);
+    const errEl = $(".err-msg", fiche);
+    fBtn.addEventListener("click", () => {
+      fiche.hidden = !fiche.hidden;
+      fBtn.setAttribute("aria-expanded", String(!fiche.hidden));
+      if (!fiche.hidden) {
+        const desc = $(".ff-desc", fiche);
+        if (desc) { desc.focus(); desc.setSelectionRange(desc.value.length, desc.value.length); }
+      }
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const desc = $(".ff-desc", form).value.trim();
+      const cuis = $(".ff-cuisson", form).value.trim();
+      if (!desc) { errEl.textContent = "La description ne peut pas être vide — « Retrouver les textes d'origine » rétablit le guide."; return; }
+      if (!cuis) { errEl.textContent = "Indiquez un temps de cuisson (ex. « 45 min », « 1 h 15 à 1 h 30 »)."; return; }
+      errEl.textContent = "";
+      const sub = $("button[type=submit]", form);
+      setBusy(sub, true, "Enregistrement…");
+      supaSaveSauceInfo(num, { description: desc, cuisson: cuis })
+        .then(() => {
+          const r = recipeByNum(num);
+          toast("Fiche mise à jour" + (r ? " — " + r.name : "") + ".");
+          rerender();
+        })
+        .catch(ex => { errEl.textContent = ex.message; if (ex.sessionExpired) rerender(); })
+        .finally(() => setBusy(sub, false, "💾 Enregistrer la fiche"));
+    });
+    const resetBtn = $(".ff-reset", fiche);
+    if (resetBtn) resetBtn.addEventListener("click", () => {
+      resetBtn.disabled = true;
+      supaSaveSauceInfo(num, { description: null, cuisson: null })
+        .then(() => { toast("Textes d'origine du guide rétablis."); rerender(); })
+        .catch(ex => { errEl.textContent = ex.message; resetBtn.disabled = false; if (err.sessionExpired) rerender(); });
+    });
+  });
 }
 
 function renderAdminLogin(app) {
@@ -3638,6 +3884,7 @@ function renderAdminLogin(app) {
     err.textContent = "Connexion en cours…";
     supaLogin(emailIn.value, pwd)
       .then(() => loadServerPhotos())
+      .then(() => loadSauceInfo())
       .then(() => { toast("Bienvenue dans l'espace administrateur."); renderAdmin(app); })
       .catch(ex => {
         if (ex.badCredentials) {
