@@ -3,7 +3,7 @@
    réseau d'abord avec repli sur le cache ; les appels Supabase restent en
    direct — l'application retombe d'elle-même sur ses données embarquées
    et sur sa copie locale (localStorage) lorsqu'elle est hors ligne. */
-const CACHE = "sauces-ci-v2";
+const CACHE = "sauces-ci-v3";
 const CORE = [
   "./",
   "./index.html",
@@ -11,6 +11,8 @@ const CORE = [
   "./manifest.webmanifest",
   "./og-image.png",
   "./apple-touch-icon.png",
+  "./favicon.png",
+  "./logo.png",
   "./robots.txt",
   "./icon-192.png",
   "./icon-512.png",

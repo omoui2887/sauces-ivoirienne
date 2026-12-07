@@ -23,7 +23,7 @@
 <meta name="twitter:image" content="https://omoui2887.github.io/sauces-ivoirienne/og-image.png">
 <title>Sauces CI · Votre coach des sauces ivoiriennes — guidez-vous pas à pas</title>
 <link rel="canonical" href="https://omoui2887.github.io/sauces-ivoirienne/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' rx='22' height='100' fill='%23241A0C'%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle'%3E%F0%9F%8D%B2%3C%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
@@ -157,6 +157,10 @@ h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 600; line-height
   background: linear-gradient(135deg, var(--hero-a), #3A2B12);
   box-shadow: inset 0 0 0 1px rgba(217, 164, 65, .5), var(--shadow-sm);
   position: relative;
+}
+.brand .mark .brand-logo {
+  width: 34px; height: 34px; border-radius: 9px; display: block;
+  object-fit: cover;
 }
 .brand .mark::after {
   content: ""; position: absolute; inset: auto auto -3px 50%;
@@ -1481,7 +1485,7 @@ img.photo.failed { display: none; }
 <header class="site-header no-print">
   <div class="inner">
     <a class="brand" href="#/" aria-label="Sauces CI — retour à l'accueil">
-      <span class="mark" aria-hidden="true">🇨🇮</span>
+      <span class="mark" aria-hidden="true"><img class="brand-logo" src="logo.png" alt=""></span>
       <span class="name">Sauces <em>CI</em><small>Coach de cuisine</small></span>
     </a>
     <nav class="main-nav" aria-label="Navigation principale">
