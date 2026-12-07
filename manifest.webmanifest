@@ -1,7 +1,7 @@
 {
   "name": "Sauces CI — votre coach des sauces ivoiriennes",
   "short_name": "Sauces CI",
-  "description": "33 sauces ivoiriennes guidées pas à pas : liste du marché, étapes une par une, minuteurs, astuces de marmite et suivi de progression. Fonctionne hors ligne.",
+  "description": "Le guide des sauces ivoiriennes et les créations de la maison : étapes une par une, minuteurs, astuces de marmite et suivi de progression. Fonctionne hors ligne.",
   "id": "/sauces-ivoirienne/",
   "start_url": "./",
   "scope": "./",
