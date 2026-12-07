@@ -4085,7 +4085,9 @@ function renderSauceEditor(app, num) {
     processPhotoFile(f)
       .then(dataUrl => {
         pendingPhoto = dataUrl;
-        $("#edThumb", app).innerHTML = `<img class="photo" src="${dataUrl}" alt="Aperçu de la nouvelle photo">`;
+        const thumb = $("#edThumb", app);
+        thumb.innerHTML = '<img class="photo" alt="Aperçu de la nouvelle photo">';
+        $("img", thumb).src = dataUrl;
         $("#edPhotoNote", app).textContent = "Photo prête — elle sera publiée en même temps que la fiche.";
       })
       .catch(ex => { errEl.textContent = ex.message; });
